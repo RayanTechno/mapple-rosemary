@@ -6,3 +6,15 @@ out/
 fw-*/
 
 __pycache__/
+
+# iOSOnAnd tracker: the CLI, its queue and every secret stay out of git
+.env
+.env.*
+cli.mjs
+TRACKER_QUEUE.md
+
+# local logs of the port
+logs/
+
+# Rust build output
+target/

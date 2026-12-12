@@ -1,0 +1,10 @@
+[package]
+name = "rosemaryctl"
+version = "0.1.0"
+edition = "2021"
+description = "One entry point for Redmi Note 10S (rosemary) iOS port debugging: wraps op10tool and oneios-tool"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
