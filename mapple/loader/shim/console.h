@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 #if defined(ROSEMARY)
-#define FB_BASE		0x7c716000UL	/* the layer the overlay scans, not the reservation at 0x7bd20000 */
+#define FB_BASE		0x7bd20000UL	/* LK's framebuffer (atag,videolfb): the shim's red screen is visible here */
 #define FB_W		1080
 #define FB_H		2400
 #define FB_STRIDE	4352		/* 1088 pixels: LK rounds 1080 up to 32 */
