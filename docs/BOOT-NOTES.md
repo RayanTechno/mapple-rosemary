@@ -45,3 +45,12 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
    one being written (a single solid square at a known position, not full-screen bands).
 3. Root cause: build the HFS+ root from an IPSW (none on this Mac yet) instead of the
    APFS `xnusys`, which the kernel cannot mount.
+
+## fbdiag (found 2026-12-14, not run yet)
+
+`tree/mapple/loader/mtk/loader/fbdiag.c` is a display diagnostic that runs before Android and
+reports where the panel scans, OVL0 layer 0's setup, and whether DRAM survives the watchdog
+reset that ends XNU runs (a marker at 0x4d0df000 plus probe patterns). Its `build_fbdiag.sh`
+chains it in front of Android's kernel, but `mtk/tools/chainboot.py` and `mkbootimg` are not
+in the Open Mapple tree this port assembled, so it cannot be built yet. The loader's
+`unpack_bootv2.py` exists; a small chainboot replacement can pack the image from it.
