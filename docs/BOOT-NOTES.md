@@ -21,7 +21,10 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
 ## Panic log through pstore (2026-12-14)
 
 - The phone's ramoops area is `0x4d010000`, `0xe0000`, attached by Android with
-  `ecc: 0/0` (no ECC); the device-tree node has no ECC either.
+  `ecc: 0/0` (no ECC); the device-tree node has no ECC either. The loader's
+  `mtkdbg.h` has the exact layout: records at 0, console at `0x4d09f000`
+  (`0x40000`), pmsg at `0x4d0e0000` (`0x10000`), header `sig/start/size` where
+  `start` is the next write position.
 - `mt6785_ramoops.c` maps it at boot and copies the panic text into the dmesg, pmsg and
   console zones; `ramoopsreset=1` makes the panic warm-reset the phone.
 - No XNU record has been read back yet. After a panic and a power-button reset to

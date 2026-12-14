@@ -20,10 +20,10 @@
 
 #define RAMOOPS_MAGIC       0x43474244u
 #define RAMOOPS_HDR         12u
-#define RAMOOPS_CONSOLE_OFF 0x90000u
+#define RAMOOPS_CONSOLE_OFF 0x8f000u
 #define RAMOOPS_CONSOLE_SZ  0x40000u
 #define RAMOOPS_DMESG_OFF   0x0u
-#define RAMOOPS_DMESG_SZ    0x90000u
+#define RAMOOPS_DMESG_SZ    0x8f000u
 #define RAMOOPS_PMSG_OFF    0xd0000u
 #define RAMOOPS_PMSG_SZ     0x10000u
 
@@ -59,8 +59,10 @@ ramoops_write(size_t off, size_t zone, const char *text, size_t len)
 		len = cap;
 	}
 	*(volatile uint32_t *)(base + 0) = RAMOOPS_MAGIC;
-	*(volatile uint32_t *)(base + 4) = 0;            /* start: the oldest byte */
-	*(volatile uint32_t *)(base + 8) = (uint32_t)len; /* size: bytes stored */
+	/* Linux's persistent_ram: start is the next write position, size the
+	 * stored bytes (mtkdbg.h's plog_putc has the same layout). */
+	*(volatile uint32_t *)(base + 4) = (uint32_t)(len < cap ? len : 0);
+	*(volatile uint32_t *)(base + 8) = (uint32_t)len;
 	for (i = 0; i < len; i++) {
 		base[RAMOOPS_HDR + i] = (uint8_t)text[i];
 	}
