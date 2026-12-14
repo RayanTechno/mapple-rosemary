@@ -40,6 +40,14 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
   persist, nvram, nvdata, nvcfg, protect1/2, misc, metadata, proinfo, seccfg, frp, efuse
   and the GPT primary/backup), with a SHA-256 manifest.
 
+- The loader's own console output IS readable from Android: after a boot_a attempt,
+  `/sys/fs/pstore/console-ramoops-0` starts with the mtkloader banner ("boot: Darwin /
+  XNU (requested)", "== mtkloader: Darwin/XNU on realme 8i (MT6781) ==" - the banner
+  string is the MT6781 reference's, not the phone's) and its device-tree dump. So DRAM
+  survives the power-button reset into Android and the pstore console channel works.
+  XNU's write is the part that does not happen yet: its mapping of 0x4d010000 at
+  PE_init_platform time is the remaining suspect.
+
 ## Next
 
 1. Settle whether a reset keeps DRAM (a warm reset from XNU into fastboot, via misc
