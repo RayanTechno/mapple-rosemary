@@ -79,6 +79,48 @@ edit("osfmk/conf/files.arm64", [
     ("osfmk/arm64/mt6781_cam.c\tstandard\n",
      "osfmk/arm64/mt6781_cam.c\toptional config_mt6781\n"
      "osfmk/arm64/mt6785_stubs.c\toptional config_mt6785\n"),
+    ("osfmk/arm64/mt6785_stubs.c\toptional config_mt6785\n",
+     "osfmk/arm64/mt6785_stubs.c\toptional config_mt6785\n"
+     "osfmk/arm64/mt6785_ramoops.c\toptional config_mt6785\n"),
+])
+
+# The panic text goes into the phone's ramoops area so Android can read it
+# back after a reboot (/sys/fs/pstore): one mapping at boot, one write in the
+# panic path. See kernel/mediatek/mt6785/osfmk/arm64/mt6785_ramoops.c.
+edit("pexpert/arm/pe_init.c", [
+    ("\tgPanicSize = panic_region_length[0];\n",
+     "\tgPanicSize = panic_region_length[0];\n"
+     "\n"
+     "#if CONFIG_MT6785\n"
+     "\t/* The phone's pstore/ramoops area (Android device tree, 0x4d010000):\n"
+     "\t * the panic text is written there for Android to read back. */\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_init(uintptr_t va, size_t size);\n"
+     "\t\tuintptr_t va = (uintptr_t)ml_io_map_wcomb(0x4d010000ULL, 0xe0000ULL);\n"
+     "\t\tif (va) {\n"
+     "\t\t\tmt6785_ramoops_init(va, 0xe0000ULL);\n"
+     "\t\t}\n"
+     "\t}\n"
+     "#endif\n"),
+])
+edit("osfmk/kern/debug.c", [
+    ("#if defined(MT6781) && defined(VIVA_EARLY_CONSOLE)\n"
+     "\t/* No CPU/thread/debugger state is required for this first panic copy. */\n"
+     "\tearly_console_panic(panic_format_str, panic_args);\n"
+     "#endif\n",
+     "#if defined(MT6781) && defined(VIVA_EARLY_CONSOLE)\n"
+     "\t/* No CPU/thread/debugger state is required for this first panic copy. */\n"
+     "\tearly_console_panic(panic_format_str, panic_args);\n"
+     "#endif\n"
+     "\n"
+     "#if CONFIG_MT6785\n"
+     "\t/* MT6785: the same first copy, into the phone's ramoops area (readable\n"
+     "\t * from Android after a reboot: /sys/fs/pstore). */\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_panic(const char *, va_list *);\n"
+     "\t\tmt6785_ramoops_panic(panic_format_str, panic_args);\n"
+     "\t}\n"
+     "#endif\n"),
 ])
 
 # The staged pthread provider and the built-in Apple HFS are enabled for the
