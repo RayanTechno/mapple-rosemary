@@ -22,17 +22,26 @@
 #define RAMOOPS_HDR         12u
 #define RAMOOPS_CONSOLE_OFF 0x90000u
 #define RAMOOPS_CONSOLE_SZ  0x40000u
+#define RAMOOPS_DMESG_OFF   0x0u
+#define RAMOOPS_DMESG_SZ    0x90000u
 #define RAMOOPS_PMSG_OFF    0xd0000u
 #define RAMOOPS_PMSG_SZ     0x10000u
 
 static uintptr_t ramoops_va;
 static size_t ramoops_len;
 
+static void
+ramoops_write(size_t off, size_t zone, const char *text, size_t len);
+
 void
 mt6785_ramoops_init(uintptr_t va, size_t size)
 {
 	ramoops_va = va;
 	ramoops_len = size;
+	if (va != 0) {
+		const char text[] = "XNU ramoops ready (rosemary)\n";
+		ramoops_write(RAMOOPS_DMESG_OFF, RAMOOPS_DMESG_SZ, text, sizeof(text) - 1);
+	}
 }
 
 static void
@@ -79,6 +88,18 @@ mt6785_ramoops_panic(const char *fmt, va_list *args)
 	if ((size_t)n >= sizeof(text)) {
 		n = (int)sizeof(text) - 1;
 	}
+	/* the dmesg zone: Android reads it at boot and prints it into its own dmesg */
+	ramoops_write(RAMOOPS_DMESG_OFF, RAMOOPS_DMESG_SZ, text, (size_t)n);
 	ramoops_write(RAMOOPS_PMSG_OFF, RAMOOPS_PMSG_SZ, text, (size_t)n);
 	ramoops_write(RAMOOPS_CONSOLE_OFF, RAMOOPS_CONSOLE_SZ, text, (size_t)n);
+	/* ramoopsreset: warm-reset the phone so the log can be read from Android
+	 * (a power-button reset may not keep DRAM). */
+	{
+		extern int PE_parse_boot_argn(const char *arg_string, void *arg_ptr, int max_len);
+		unsigned int wait = 0;
+		if (PE_parse_boot_argn("ramoopsreset", &wait, sizeof(wait))) {
+			register uint64_t x0 __asm__("x0") = 0x84000009ULL; /* PSCI SYSTEM_RESET */
+			__asm__ volatile("smc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
+		}
+	}
 }

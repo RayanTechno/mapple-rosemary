@@ -1,35 +1,47 @@
 # Boot notes
 
-2026-12-12, Redmi Note 10S (rosemary), boot_a, `fastboot flash boot_a` then
-`fastboot --set-active=a`. Nothing here is a working iOS boot yet.
+2026-12-12 and 2026-12-14, Redmi Note 10S (rosemary), boot_a, `fastboot flash boot_a`
+then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
 
 ## What was proven on the phone
 
 - `fastboot boot` is refused by this bootloader: `Booting FAILED (usb_read failed with
-  status e00002ed)`. The image was sent OK. Tests use `fastboot flash boot_a` and slot a;
-  slot b (Android) is restored with `fastboot --set-active=b`.
-- The full chain starts: the shim runs (its red diagnostic screen), and after the
-  framebuffer fix the loader jumps into XNU, which panics. That is the same state the base
-  repo's STATUS.md describes.
+  status e00002ed)`. Tests use `fastboot flash boot_a` and slot a; slot b (Android) is
+  restored with `fastboot --set-active=b`.
+- The full chain starts: the shim runs, `mtkloader` jumps into XNU, and XNU panics.
 - The shim's own check `LK FB != FB_BASE` halted the first boots: LK's framebuffer is
-  `0x7bd20000` (atag,videolfb), while the port's console.h had `0x7c716000`. Fixed.
+  `0x7bd20000` (atag,videolfb), the port's console.h had `0x7c716000`. Fixed to LK's.
 - A calibration fill (64-row color bands from the shim) maps 1:1 to the panel: base
-  `0x7bd20000`, stride 4352, 1080 wide are right.
-- Text does not render, though: the shim's 3x font and the kernel's consoles both come out
-  as vertical streaks, while solid fills are perfect. The shim's font data and its
-  compiled glyph loop were checked on the host (font table correct, assembly correct), so
-  the cause is still unknown.
-- The panic text on screen is unreadable in both the video console and (with the video
-  console disabled) the ADT framebuffer console.
+  `0x7bd20000`, stride 4352, width 1080 are right.
+- Text does not render: the shim's 3x font and the kernel's video and framebuffer
+  consoles all come out as streaks, while solid fills are perfect. The shim's font table
+  and its compiled glyph loop were checked on the host and are correct. Cause unknown.
+- The panic text is unreadable on screen in every console.
+
+## Panic log through pstore (2026-12-14)
+
+- The phone's ramoops area is `0x4d010000`, `0xe0000`, attached by Android with
+  `ecc: 0/0` (no ECC); the device-tree node has no ECC either.
+- `mt6785_ramoops.c` maps it at boot and copies the panic text into the dmesg, pmsg and
+  console zones; `ramoopsreset=1` makes the panic warm-reset the phone.
+- No XNU record has been read back yet. After a panic and a power-button reset to
+  Android, neither the pstore dmesg dump nor pmsg/console held our text, and the phone
+  did not reset itself (the boot-arg path or the mapping is not executing as intended).
+- Android's own pmsg is rewritten every boot, so pmsg cannot carry the panic.
 
 ## Backups (on this Mac, outside git)
 
-`~/rosemary-build/inputs/boot_a.img` and `boot_b.img`: 67,108,864-byte stock boot images
-(they differ from each other).
+- `~/rosemary-build/inputs/boot_a.img`, `boot_b.img`: stock boot images.
+- `~/rosemary-backup/partitions-20261212-224448/`: critical partitions (boot, vbmeta,
+  dtbo, vendor_boot, lk, md1img, preloader, tee/gz/scp/sspm/spmfw, audio/cam DSP,
+  persist, nvram, nvdata, nvcfg, protect1/2, misc, metadata, proinfo, seccfg, frp, efuse
+  and the GPT primary/backup), with a SHA-256 manifest.
 
 ## Next
 
-Make the panic readable without the screen: write the panic text into the ramoops/pstore
-region (reserved at 0x4d010000, 0xe0000, also used by Android), then read it from Android
-(`/sys/fs/pstore` over adb). The exact pstore layout is read from the phone's device tree
-first.
+1. Settle whether a reset keeps DRAM (a warm reset from XNU into fastboot, via misc
+   `boot-fastboot`, avoids the power button).
+2. Or make text readable without the console: check whether the visible buffer is the
+   one being written (a single solid square at a known position, not full-screen bands).
+3. Root cause: build the HFS+ root from an IPSW (none on this Mac yet) instead of the
+   APFS `xnusys`, which the kernel cannot mount.
