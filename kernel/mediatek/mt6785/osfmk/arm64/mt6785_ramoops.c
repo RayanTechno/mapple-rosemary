@@ -79,7 +79,13 @@ mt6785_ramoops_panic(const char *fmt, va_list *args)
 	int n;
 
 	if (ramoops_va == 0) {
-		return;
+		/* The early mapping did not happen: try once here (kernel_map is up). */
+		extern uintptr_t ml_io_map_wcomb(uint64_t phys, uint64_t size);
+		uintptr_t va = ml_io_map_wcomb(0x4d010000ULL, 0xe0000ULL);
+		if (va == 0) {
+			return;
+		}
+		mt6785_ramoops_init(va, 0xe0000ULL);
 	}
 	va_copy(copy, *args);
 	n = vsnprintf(text, sizeof(text), fmt, copy);

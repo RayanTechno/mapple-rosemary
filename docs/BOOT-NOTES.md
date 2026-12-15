@@ -70,12 +70,17 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
   `pmsg_size=0x10000`, `console_size=0x40000`, `ecc=0`. This confirms the zone
   offsets `mt6785_ramoops.c` and mtkdbg.h use: dmesg records `0..0x8f000`, console
   `0x8f000`, ftrace `0xcf000`, pmsg `0xd0000`.
-- The pmsg write is proof that XNU's `ml_io_map_wcomb(0x4d010000, 0xe0000)` and
-  `mt6785_ramoops_panic` run. `pe_init.o`/`debug.o` in the last build also reference
-  the two functions, so they were compiled in. The first dmesg record zone (XNU's
-  marker and panic text) is still not exposed: `/sys/fs/pstore` lists only console and
-  pmsg, and Android has no `/dev/mem`. The loader now prints that zone's header and
-  first text at boot, so the next run settles it.
+- The pmsg write is proof that `mt6785_ramoops_panic` wrote through a working mapping.
+  `pe_init.o`/`debug.o` in the last build reference the two functions, so they were
+  compiled in. It does not prove the early `PE_init_platform` mapping: the a14 kernel
+  also carries a panic-time retry (`mt6785_ramoops.c`: map on first use when the early
+  mapping is absent), which was in the built tree but not in the repo until now. The
+  first dmesg record zone (XNU's writes) is still not exposed: `/sys/fs/pstore` lists
+  only console and pmsg, and Android has no `/dev/mem`. The loader now prints that
+  zone's header and first text at boot, so the next run settles it.
+- To tell the early mapping from the retry: the a15 kernel was built without the retry
+  (the repo had none), so if a run of it had produced pmsg text the early mapping
+  would be proven. Its run left no evidence, so this is still open.
 - The loader now reports the dmesg zone; the MappleCPU timeout panic now carries
   `requested`, `selected`, `registered` and a per-core reason string
   (`K` registered, `L` no logical-cpu-id, `R` no/bad reg, `N` logical id past the
