@@ -160,3 +160,23 @@ A-Z test before wiring the panic text.
 - Milestones M1-M4 (kernel_bootstrap, bsd_init, root mounted, before the init
   exec) are now written to the pmsg zone so any boot, even a hang, says how far
   it got.
+
+## Where the session stopped (2026-12-15, night)
+
+- The console is readable (fbpitch from OVL0), and the boot reaches bsd_init (M2)
+  then stops and the hardware watchdog resets the phone in a loop. The last screen
+  lines are around the audio bring-up, the MT6366 PMIC ("hwcid 0x5920 is not an
+  MT6366") and I2C timeouts to 0x34 (the MT6371 PMU/torch on i2c5, which does not
+  answer). Whether the stall is one of those drivers or something after them is
+  still unknown.
+- The pstore files in Android never change: the pmsg record still holds the old
+  48-byte "CPU registration timeout" text even after the kernel wrote "M2" (shown
+  on screen with a matching header readback). Either our mapping is not the real
+  ramoops area or Android's records are frozen; the console record has been
+  byte-identical (6665 bytes) across every boot, which suggests frozen.
+- Next step, ready to build: fold the OVL0 pitch into the loader's FIRST log line.
+  The head of the console record is always kept, so if the record is live, Android
+  will show the exact pitch; if it still shows old text, the record is frozen and
+  the pstore console cannot be used as-is.
+- The display fix and the fbcon boot-arg override are in ci/patch-kernel.py; the
+  loader pitch print/fbpitch pass are in ci/patch-loader.py.

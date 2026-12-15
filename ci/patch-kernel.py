@@ -87,27 +87,6 @@ edit("osfmk/conf/files.arm64", [
 # The panic text goes into the phone's ramoops area so Android can read it
 # back after a reboot (/sys/fs/pstore): one mapping at boot, one write in the
 # panic path. See kernel/mediatek/mt6785/osfmk/arm64/mt6785_ramoops.c.
-edit("pexpert/arm/pe_init.c", [
-    ("\tgPanicSize = panic_region_length[0];\n",
-     "\tgPanicSize = panic_region_length[0];\n"
-     "\n"
-     "#if CONFIG_MT6785\n"
-     "\t/* The phone's pstore/ramoops area (Android device tree, 0x4d010000):\n"
-     "\t * the panic text is written there for Android to read back. io_map hands\n"
-     "\t * out virtual_space_start before the VM is up; while that is still 0 it\n"
-     "\t * would map over VA 0, so wait until it has a real value. */\n"
-     "\t{\n"
-     "\t\textern void mt6785_ramoops_init(uintptr_t va, size_t size);\n"
-     "\t\textern unsigned long virtual_space_start;\n"
-     "\t\tif (virtual_space_start != 0) {\n"
-     "\t\t\tuintptr_t va = (uintptr_t)ml_io_map_wcomb(0x4d010000ULL, 0xe0000ULL);\n"
-     "\t\t\tif (va) {\n"
-     "\t\t\t\tmt6785_ramoops_init(va, 0xe0000ULL);\n"
-     "\t\t\t}\n"
-     "\t\t}\n"
-     "\t}\n"
-     "#endif\n"),
-])
 edit("osfmk/kern/debug.c", [
     ("#if defined(MT6781) && defined(VIVA_EARLY_CONSOLE)\n"
      "\t/* No CPU/thread/debugger state is required for this first panic copy. */\n"
