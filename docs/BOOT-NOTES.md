@@ -79,8 +79,12 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
 - The loader now reports the dmesg zone; the MappleCPU timeout panic now carries
   `requested`, `selected`, `registered` and a per-core reason string
   (`K` registered, `L` no logical-cpu-id, `R` no/bad reg, `N` logical id past the
-  topology, `M` reg disagrees, `?` never reached the driver), since only the panic
-  text reaches the host.
+  topology, `M` reg disagrees, `I` IOCPU::start failed, `S` no CPU name, `?` never
+  reached the driver), since only the panic text reaches the host.
+- That diagnostic image (a15) was flashed to boot_a and slot a made active, but the
+  phone came back in fastboot and pstore was byte-identical afterwards: the run left
+  no evidence (the loader did not write, so it may not have run at all). boot_a was
+  reverted to a14 and slot b (Android) restored; a15 stays in ~/rosemary-build.
 
 ## Next
 
