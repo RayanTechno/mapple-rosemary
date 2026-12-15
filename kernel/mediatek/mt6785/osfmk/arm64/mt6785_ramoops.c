@@ -39,8 +39,14 @@ mt6785_ramoops_init(uintptr_t va, size_t size)
 	ramoops_va = va;
 	ramoops_len = size;
 	if (va != 0) {
-		const char text[] = "XNU ramoops ready (rosemary)\n";
-		ramoops_write(RAMOOPS_DMESG_OFF, RAMOOPS_DMESG_SZ, text, sizeof(text) - 1);
+		/* Unmistakable proof that the mapping works: fill the whole zone. */
+		volatile uint8_t *z = (volatile uint8_t *)(va + RAMOOPS_CONSOLE_OFF + RAMOOPS_HDR);
+		for (size_t i = 0; i < RAMOOPS_CONSOLE_SZ - RAMOOPS_HDR; i++) {
+			z[i] = (uint8_t)('A' + (i % 26));
+		}
+		*(volatile uint32_t *)(va + RAMOOPS_CONSOLE_OFF + 4) = 0;
+		*(volatile uint32_t *)(va + RAMOOPS_CONSOLE_OFF + 8) = RAMOOPS_CONSOLE_SZ - RAMOOPS_HDR;
+		*(volatile uint32_t *)(va + RAMOOPS_CONSOLE_OFF) = RAMOOPS_MAGIC;
 	}
 }
 

@@ -111,3 +111,14 @@ reset that ends XNU runs (a marker at 0x4d0df000 plus probe patterns). Its `buil
 chains it in front of Android's kernel, but `mtk/tools/chainboot.py` and `mkbootimg` are not
 in the Open Mapple tree this port assembled, so it cannot be built yet. The loader's
 `unpack_bootv2.py` exists; a small chainboot replacement can pack the image from it.
+
+## Decisive pstore test (2026-12-15)
+
+XNU was made to fill the pstore console zone with a 250 KB A-Z pattern at boot if
+`ml_io_map_wcomb(0x4d010000, 0xe0000)` succeeded. The record read from Android after the
+boot_a attempt was still 6,665 bytes of loader text, with no pattern. So the mapping
+does not succeed (or the code does not run) in XNU. The loader writes the same physical
+address successfully with MMU off. Fix: use a mapping that works at that boot stage -
+declare 0x4d010000 in the ADT as a device region and write through the physmap, or move
+the writer to a later init point where io_map is usable, then confirm with the same
+A-Z test before wiring the panic text.
