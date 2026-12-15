@@ -102,4 +102,53 @@ def replace(path, old, new):
 
 replace(LOADER, OLD_GUARD, NEW_GUARD)
 replace(DBG, OLD_DISPLAY, NEW_DISPLAY)
-print("patch-loader: MT6785 memory window and display")
+
+# The first dmesg record zone, which only XNU writes: its header says whether XNU's
+# ramoops writes (the PE_init_platform marker, the panic text) ever landed in DRAM.
+# Android's record_size is 0x1000, so the one XNU write spans several record zones.
+OLD_ZONES = """#define RAMOOPS_CONSOLE      0x4d09f000ULL
+#define RAMOOPS_CONSOLE_SIZE 0x40000u
+#define RAMOOPS_SIG          0x43474244u
+"""
+NEW_ZONES = """#define RAMOOPS_CONSOLE      0x4d09f000ULL
+#define RAMOOPS_CONSOLE_SIZE 0x40000u
+/* the dmesg record zones, first at the base: Android's record_size is 0x1000 each (read from
+ * /sys/module/ramoops/parameters on the phone), so one XNU write spans several of them;
+ * nothing else writes there, so its header is the proof that XNU's writes land in DRAM */
+#define RAMOOPS_DMESG        0x4d010000ULL
+#define RAMOOPS_SIG          0x43474244u
+"""
+
+OLD_CHOICE = """	fbc.base = 0;
+	dbg_puts(xnu ? (XNU_DEFAULT ? "boot: Darwin / XNU\\n" : "boot: Darwin / XNU (requested)\\n") : "boot: Android\\n");
+	fbc.base = screen;
+"""
+
+NEW_CHOICE = OLD_CHOICE + """	{
+		/* What the last XNU left in ramoops' first dmesg record zone: its header and the
+		 * start of the text. XNU writes there at PE_init_platform (a marker line) and on a
+		 * panic; console and pmsg are shared with this program, this zone is not. */
+		volatile struct ramoops_hdr *h = (volatile struct ramoops_hdr *)RAMOOPS_DMESG;
+		uint32_t size = h->size;
+
+		out("pstore dmesg: sig ");
+		out_hex(h->sig);
+		out(" start ");
+		out_dec(h->start);
+		out(" size ");
+		out_dec(size);
+		if (h->sig == RAMOOPS_SIG && size > 0 && size <= 0xff4) {
+			out(" text '");
+			for (uint32_t i = 0; i < 32 && i < size; i++) {
+				char c = *(volatile char *)(RAMOOPS_DMESG + sizeof(struct ramoops_hdr) + i);
+				out_putc(c >= 32 && c < 127 ? c : '.');
+			}
+			out("'");
+		}
+		out("\\n");
+	}
+"""
+
+replace(DBG, OLD_ZONES, NEW_ZONES)
+replace(LOADER, OLD_CHOICE, NEW_CHOICE)
+print("patch-loader: MT6785 memory window, display and the dmesg zone report")

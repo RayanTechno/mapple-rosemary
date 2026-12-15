@@ -48,13 +48,50 @@ then `fastboot --set-active=a`. Nothing here is a working iOS boot yet.
   XNU's write is the part that does not happen yet: its mapping of 0x4d010000 at
   PE_init_platform time is the remaining suspect.
 
+## 2026-12-15: what the phone's pstore held (adb, Android slot b, Magisk root)
+
+- `pmsg-ramoops-0` was exactly `CPU: CPU registration timeout @MappleCPU.cpp:145`, with
+  no loader header (`=== kept for the host by the kernel: ...`). So an XNU run panicked
+  in `MappleCPU::startAll` (iokit/Kernel/arm/MappleCPU.cpp): the 10 s wait for every
+  topology CPU to register expired. The loader's own host-keep copy did not run after
+  it, or the text would have been replaced.
+- `boot_a` on the phone (`dd` of /dev/block/by-name/boot_a, read only) hashes to
+  `image-a14/boot-xnu.img` (sha256 64703c840713...), so the panic is the last run's,
+  the a14 image. The boot used the payload's own command line ("safe boot ... no boot
+  record" in the console): `device.conf`'s `cpus=8`, and the shim's ADT carries all
+  eight CPU nodes. So the topology asks for 8 CPUs and fewer than 8 registered.
+- The `console-ramoops-0` ring is shared and persistent: the loader appends to it
+  across boots (`plog_putc` only resets an invalid or full header) and XNU's panic hook
+  writes into it too. Its content mixes runs (a `DBGC` header with the panic text sits
+  in the middle, after loader lines), so it cannot be read as one boot's log.
+- Android's ramoops parameters, read from
+  `/sys/module/ramoops/parameters` on the phone: `mem_address=0x4d010000`,
+  `mem_size=0xe0000`, `record_size=0x1000`, `ftrace_size=0x1000`,
+  `pmsg_size=0x10000`, `console_size=0x40000`, `ecc=0`. This confirms the zone
+  offsets `mt6785_ramoops.c` and mtkdbg.h use: dmesg records `0..0x8f000`, console
+  `0x8f000`, ftrace `0xcf000`, pmsg `0xd0000`.
+- The pmsg write is proof that XNU's `ml_io_map_wcomb(0x4d010000, 0xe0000)` and
+  `mt6785_ramoops_panic` run. `pe_init.o`/`debug.o` in the last build also reference
+  the two functions, so they were compiled in. The first dmesg record zone (XNU's
+  marker and panic text) is still not exposed: `/sys/fs/pstore` lists only console and
+  pmsg, and Android has no `/dev/mem`. The loader now prints that zone's header and
+  first text at boot, so the next run settles it.
+- The loader now reports the dmesg zone; the MappleCPU timeout panic now carries
+  `requested`, `selected`, `registered` and a per-core reason string
+  (`K` registered, `L` no logical-cpu-id, `R` no/bad reg, `N` logical id past the
+  topology, `M` reg disagrees, `?` never reached the driver), since only the panic
+  text reaches the host.
+
 ## Next
 
-1. Settle whether a reset keeps DRAM (a warm reset from XNU into fastboot, via misc
+1. The CPU registration timeout is the visible XNU blocker: run the new panic and read
+   the reason string. If it is `L`, the nubs exist for CPUs the topology left out
+   (`cpus=` vs the ADT); if `?`, IOKit matching never reached the driver.
+2. Settle whether a reset keeps DRAM (a warm reset from XNU into fastboot, via misc
    `boot-fastboot`, avoids the power button).
-2. Or make text readable without the console: check whether the visible buffer is the
+3. Or make text readable without the console: check whether the visible buffer is the
    one being written (a single solid square at a known position, not full-screen bands).
-3. Root cause: build the HFS+ root from an IPSW (none on this Mac yet) instead of the
+4. Root cause: build the HFS+ root from an IPSW (none on this Mac yet) instead of the
    APFS `xnusys`, which the kernel cannot mount.
 
 ## fbdiag (found 2026-12-14, not run yet)

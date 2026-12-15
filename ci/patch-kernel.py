@@ -145,4 +145,79 @@ edit("iokit/conf/files.arm64", [
     ("iokit/Kernel/arm/MTKJPEG.cpp                                    optional iokitcpp\n",
      "iokit/Kernel/arm/MTKJPEG.cpp                                    optional iokitcpp config_mt6781\n"),
 ])
+
+# The last XNU run died in MappleCPU::startAll's "CPU registration timeout" panic, and
+# only the panic text reaches the host (IOLog lines do not). Carry the counts and a
+# per-core reason into the panic itself. Anchors on the MT6781 MappleCPU, which the
+# MT6785 build compiles too (board_config.h defines MT6781 through ARM64_BOARD_CONFIG_MT6781).
+edit("iokit/Kernel/arm/MappleCPU.cpp", [
+    ("class MappleCPU;\n"
+     "static MappleCPU *mapple_cpus[MAX_CPUS];\n"
+     "static uint32_t mapple_cpus_registered;\n",
+     "/* Why each core did or did not register, by MPIDR Aff1 (reg >> 8), for the timeout\n"
+     " * panic: K registered, L no logical-cpu-id, R no or bad reg, N logical id past the\n"
+     " * topology, M reg disagrees with the topology, I IOCPU::start failed, S no CPU name,\n"
+     " * ? the nub never reached this driver. */\n"
+     "static char mapple_cpu_note[17];\n"
+     "class MappleCPU;\n"
+     "static MappleCPU *mapple_cpus[MAX_CPUS];\n"
+     "static uint32_t mapple_cpus_registered;\n"),
+    ("\tif (logical == NULL || reg == NULL || reg->getLength() != sizeof(uint32_t) ||\n"
+     "\t    logical->unsigned32BitValue() >= topology->num_cpus) {\n"
+     "\t\treturn false;\n"
+     "\t}\n"
+     "\tconst ml_topology_cpu_t *cpu = &topology->cpus[logical->unsigned32BitValue()];\n"
+     "\tif (*(const uint32_t *)reg->getBytesNoCopy() != cpu->phys_id) {\n"
+     "\t\treturn false;\n"
+     "\t}\n",
+     "\tif (logical == NULL || reg == NULL || reg->getLength() != sizeof(uint32_t) ||\n"
+     "\t    logical->unsigned32BitValue() >= topology->num_cpus) {\n"
+     "\t\tuint32_t phys = (reg != NULL && reg->getLength() == sizeof(uint32_t)) ?\n"
+     "\t\t    *(const uint32_t *)reg->getBytesNoCopy() : 0xffffffffu;\n"
+     "\t\tmapple_cpu_note[(phys >> 8) < 16 ? (phys >> 8) : 16] = logical == NULL ? 'L' :\n"
+     "\t\t    (reg == NULL || reg->getLength() != sizeof(uint32_t)) ? 'R' : 'N';\n"
+     "\t\treturn false;\n"
+     "\t}\n"
+     "\tconst ml_topology_cpu_t *cpu = &topology->cpus[logical->unsigned32BitValue()];\n"
+     "\tif (*(const uint32_t *)reg->getBytesNoCopy() != cpu->phys_id) {\n"
+     "\t\tmapple_cpu_note[(cpu->phys_id >> 8) < 16 ? (cpu->phys_id >> 8) : 16] = 'M';\n"
+     "\t\treturn false;\n"
+     "\t}\n"),
+    ("\tif (!IOCPU::start(provider)) {\n"
+     "\t\treturn false;\n"
+     "\t}\n"
+     "\tcpuName = OSSymbol::withCStringNoCopy(\"Kryo 470\");\n"
+     "\tif (cpuName == NULL) {\n"
+     "\t\treturn false;\n"
+     "\t}\n",
+     "\tif (!IOCPU::start(provider)) {\n"
+     "\t\tmapple_cpu_note[(cpu->phys_id >> 8) < 16 ? (cpu->phys_id >> 8) : 16] = 'I';\n"
+     "\t\treturn false;\n"
+     "\t}\n"
+     "\tcpuName = OSSymbol::withCStringNoCopy(\"Kryo 470\");\n"
+     "\tif (cpuName == NULL) {\n"
+     "\t\tmapple_cpu_note[(cpu->phys_id >> 8) < 16 ? (cpu->phys_id >> 8) : 16] = 'S';\n"
+     "\t\treturn false;\n"
+     "\t}\n"),
+    ("\tregisterService();\n"
+     "\t__atomic_store_n(&mapple_cpus[cpu->cpu_id], this, __ATOMIC_RELEASE);\n"
+     "\t__atomic_add_fetch(&mapple_cpus_registered, 1, __ATOMIC_ACQ_REL);\n",
+     "\tregisterService();\n"
+     "\t__atomic_store_n(&mapple_cpus[cpu->cpu_id], this, __ATOMIC_RELEASE);\n"
+     "\t__atomic_add_fetch(&mapple_cpus_registered, 1, __ATOMIC_ACQ_REL);\n"
+     "\tmapple_cpu_note[(cpu->phys_id >> 8) < 16 ? (cpu->phys_id >> 8) : 16] = 'K';\n"),
+    ("\t\t\tfor (unsigned int i = 0; i < topology->num_cpus; i++) {\n"
+     "\t\t\t\tif (__atomic_load_n(&mapple_cpus[i], __ATOMIC_ACQUIRE) == NULL) {\n"
+     "\t\t\t\t\tIOLog(\"CPU: cpu=%u NOT registered (IOKit matching timeout)\\n\", i);\n"
+     "\t\t\t\t}\n"
+     "\t\t\t}\n"
+     "\t\t\tpanic(\"CPU: CPU registration timeout\");\n",
+     "\t\t\tchar notes[sizeof(mapple_cpu_note) + 1];\n"
+     "\t\t\tfor (unsigned int i = 0; i < sizeof(mapple_cpu_note); i++) {\n"
+     "\t\t\t\tnotes[i] = mapple_cpu_note[i] ? mapple_cpu_note[i] : '?';\n"
+     "\t\t\t}\n"
+     "\t\t\tnotes[sizeof(mapple_cpu_note)] = 0;\n"
+     "\t\t\tpanic(\"CPU: registration timeout: requested=%u selected=%u registered=%u notes=%s\",\n"
+     "\t\t\t    requested, topology->num_cpus, mapple_cpus_registered, notes);\n"),
+])
 print("patch-kernel: MT6785 machine config")
