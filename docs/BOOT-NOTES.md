@@ -122,3 +122,21 @@ address successfully with MMU off. Fix: use a mapping that works at that boot st
 declare 0x4d010000 in the ADT as a device region and write through the physmap, or move
 the writer to a later init point where io_map is usable, then confirm with the same
 A-Z test before wiring the panic text.
+
+## Pstore layout and XNU write (2026-12-15, later)
+
+- Android's kernel command line is the authority for the ramoops layout:
+  `ramoops.mem_address=0x4d010000 mem_size=0xe0000 console_size=0x40000 pmsg_size=0x10000`
+  (dmesg at 0, console at 0x90000, pmsg at 0xd0000). The writer had the console at
+  0x8f000 (12 bytes early), from mtkdbg.h; fixed.
+- `pmsg-ramoops-0` held `CPU: CPU registration timeout @MappleCPU.cpp:145`, i.e. XNU
+  panic text DID reach the pmsg zone at some point. Its age is unknown (pstore survives
+  reboots and the file cannot be deleted even as root), so a build marker is now
+  prefixed to the text to date future records.
+- The console zone still holds only the loader's log after every attempt, and a
+  full-zone A-Z fill has never appeared: the console write has never landed.
+- The panic screen's text is sheared horizontally, as if the stride used for drawing
+  differs from the one the display scans. LK reads the real OVL0 pitch at runtime
+  (`mtkloader.c`) and only falls back to `LK_FB_PITCH` (4352); 4352 was never measured.
+  A self-test now draws a vertical line and a square with both 4352 and 4320 at panic
+  time so a photo shows which one the display scans straight.

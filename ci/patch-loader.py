@@ -151,4 +151,53 @@ NEW_CHOICE = OLD_CHOICE + """	{
 
 replace(DBG, OLD_ZONES, NEW_ZONES)
 replace(LOADER, OLD_CHOICE, NEW_CHOICE)
+
+# The display's real pitch is OVL0's, not a constant: print it to the pstore log
+# and hand it to XNU (fbpitch=) so fbcon stops guessing between 4320 and 4352.
+OLD_PITCH_ARGS = """static void safe_boot_args(char *cl, int marked)
+"""
+NEW_PITCH_ARGS = """/* The display's real pitch (OVL0), for XNU's fbcon: it is not guessable from the ADT. */
+static void fbpitch_args(char *cl)
+{
+	char *at = cl;
+
+	while (*at) {
+		at++;
+	}
+	if ((uint32_t)(at - cl) + 24 >= BOOT_LINE_LENGTH) {
+		out("fbpitch: no room on the command line\n");
+		return;
+	}
+	for (const char *s = " fbpitch="; *s; s++) {
+		*at++ = *s;
+	}
+	char digits[12];
+	int n = 0;
+	uint32_t v = fb_pitch;
+	do {
+		digits[n++] = (char)('0' + v % 10);
+		v /= 10;
+	} while (v);
+	while (n) {
+		*at++ = digits[--n];
+	}
+	*at = 0;
+}
+
+static void safe_boot_args(char *cl, int marked)
+"""
+OLD_DISPLAY_FIND = """\tdisplay_find();
+\tdisplay_alpha_off();
+"""
+NEW_DISPLAY_FIND = """\tdisplay_find();
+\tout("fb ");
+\tout_hex(fb_base);
+\tout(" pitch ");
+\tout_dec(fb_pitch);
+\tout("\\n");
+\tfbpitch_args((char *)(rd + PAYLOAD_XNU_CMDLINE));
+\tdisplay_alpha_off();
+"""
+replace(LOADER, OLD_PITCH_ARGS, NEW_PITCH_ARGS)
+replace(LOADER, OLD_DISPLAY_FIND, NEW_DISPLAY_FIND)
 print("patch-loader: MT6785 memory window, display and the dmesg zone report")

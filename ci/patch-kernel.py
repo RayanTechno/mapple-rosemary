@@ -93,12 +93,17 @@ edit("pexpert/arm/pe_init.c", [
      "\n"
      "#if CONFIG_MT6785\n"
      "\t/* The phone's pstore/ramoops area (Android device tree, 0x4d010000):\n"
-     "\t * the panic text is written there for Android to read back. */\n"
+     "\t * the panic text is written there for Android to read back. io_map hands\n"
+     "\t * out virtual_space_start before the VM is up; while that is still 0 it\n"
+     "\t * would map over VA 0, so wait until it has a real value. */\n"
      "\t{\n"
      "\t\textern void mt6785_ramoops_init(uintptr_t va, size_t size);\n"
-     "\t\tuintptr_t va = (uintptr_t)ml_io_map_wcomb(0x4d010000ULL, 0xe0000ULL);\n"
-     "\t\tif (va) {\n"
-     "\t\t\tmt6785_ramoops_init(va, 0xe0000ULL);\n"
+     "\t\textern unsigned long virtual_space_start;\n"
+     "\t\tif (virtual_space_start != 0) {\n"
+     "\t\t\tuintptr_t va = (uintptr_t)ml_io_map_wcomb(0x4d010000ULL, 0xe0000ULL);\n"
+     "\t\t\tif (va) {\n"
+     "\t\t\t\tmt6785_ramoops_init(va, 0xe0000ULL);\n"
+     "\t\t\t}\n"
      "\t\t}\n"
      "\t}\n"
      "#endif\n"),
@@ -144,6 +149,51 @@ edit("iokit/conf/files.arm64", [
      "iokit/Kernel/arm/MTKJPEGHW.cpp                                  optional iokitcpp config_mt6781\n"),
     ("iokit/Kernel/arm/MTKJPEG.cpp                                    optional iokitcpp\n",
      "iokit/Kernel/arm/MTKJPEG.cpp                                    optional iokitcpp config_mt6781\n"),
+])
+
+# The panel's real pitch is only in LK's OVL0 register: the loader reads it and
+# passes it as fbpitch=, and fbcon uses it instead of the ADT's fixed stride.
+# The buffer accessor lets the MT6785 overlay draw its diagnostic bands there.
+edit("pexpert/arm/pe_serial.c", [
+    ("\tif (SecureDTGetProperty(entry, \"stride\", (void const **)&val, &size) == kSuccess) {\n"
+     "\t\tfbcon_stride = *val;\n"
+     "\t}\n",
+     "\tif (SecureDTGetProperty(entry, \"stride\", (void const **)&val, &size) == kSuccess) {\n"
+     "\t\tfbcon_stride = *val;\n"
+     "\t}\n"
+     "\t/* The display's real pitch from LK's OVL0 register (the loader passes it; the\n"
+     "\t * ADT's stride is a constant and was never measured). */\n"
+     "\t{\n"
+     "\t\tuint32_t pitch = 0;\n"
+     "\t\tif (PE_parse_boot_argn(\"fbpitch\", &pitch, sizeof(pitch)) &&\n"
+     "\t\t    pitch >= 1080 * 4 && pitch <= 8192) {\n"
+     "\t\t\tfbcon_stride = pitch;\n"
+     "\t\t}\n"
+     "\t}\n"),
+    ("static unsigned int\n"
+     "fbcon_receive_ready(void)\n"
+     "{\n"
+     "\treturn 0;\n"
+     "}\n",
+     "/*\n"
+     " * The framebuffer console's buffer, for out-of-band diagnostics (the MT6785\n"
+     " * ramoops band readout in mt6785_ramoops.c). NULL until fbcon_probe has run.\n"
+     " */\n"
+     "volatile uint32_t *\n"
+     "mapple_fbcon_buffer(uint32_t *stride)\n"
+     "{\n"
+     "\tif (fbcon_base == NULL || fbcon_stride == 0) {\n"
+     "\t\treturn NULL;\n"
+     "\t}\n"
+     "\t*stride = fbcon_stride;\n"
+     "\treturn fbcon_base;\n"
+     "}\n"
+     "\n"
+     "static unsigned int\n"
+     "fbcon_receive_ready(void)\n"
+     "{\n"
+     "\treturn 0;\n"
+     "}\n"),
 ])
 
 # The last XNU run died in MappleCPU::startAll's "CPU registration timeout" panic, and
