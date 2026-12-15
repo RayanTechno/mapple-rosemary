@@ -186,6 +186,41 @@ ramoops_write(size_t off, size_t zone, const char *text, size_t len)
 
 extern int vsnprintf(char *, size_t, const char *, va_list);
 
+/*
+ * Progress marker for the host: overwrite the pmsg record with "M<n>" at each
+ * init milestone. The mapping is made on the first call (VM is up by then, the
+ * phase where io_map is known to work). If it cannot be made, the number is
+ * shown as a band instead so the screen still says where the boot got to.
+ */
+void
+mt6785_ramoops_milestone(uint32_t n)
+{
+	char buf[12];
+	int len = 0;
+
+	if (ramoops_va == 0) {
+		extern uintptr_t ml_io_map_wcomb(uint64_t phys, uint64_t size);
+		if (virtual_space_start == 0) {
+			ramoops_band(8, 0x100u | n);
+			return;
+		}
+		uintptr_t va = ml_io_map_wcomb(RAMOOPS_PHYS, RAMOOPS_SIZE);
+		if (va == 0) {
+			ramoops_band(8, 0x200u | n);
+			return;
+		}
+		ramoops_va = va;
+		ramoops_len = RAMOOPS_SIZE;
+	}
+	buf[len++] = 'M';
+	if (n >= 10) {
+		buf[len++] = (char)('0' + n / 10);
+	}
+	buf[len++] = (char)('0' + n % 10);
+	ramoops_write(RAMOOPS_PMSG_OFF, RAMOOPS_PMSG_SZ, buf, (size_t)len);
+	ramoops_flush();
+}
+
 void
 mt6785_ramoops_panic(const char *fmt, va_list *args)
 {

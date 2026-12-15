@@ -270,4 +270,48 @@ edit("iokit/Kernel/arm/MappleCPU.cpp", [
      "\t\t\tpanic(\"CPU: registration timeout: requested=%u selected=%u registered=%u notes=%s\",\n"
      "\t\t\t    requested, topology->num_cpus, mapple_cpus_registered, notes);\n"),
 ])
+# Milestones into the pmsg zone (readable from Android after any boot, even a
+# hang): 1 arm_init done, 2 bsd_init, 3 root mounted, 4 before the init exec.
+edit("osfmk/kern/startup.c", [
+    ("\tprintf(\"%s\\n\", version); /* log kernel version */\n",
+     "#if CONFIG_MT6785\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_milestone(uint32_t);\n"
+     "\t\tmt6785_ramoops_milestone(1);\n"
+     "\t}\n"
+     "#endif\n"
+     "\tprintf(\"%s\\n\", version); /* log kernel version */\n"),
+])
+
+edit("bsd/kern/bsd_init.c", [
+    ("bsd_init(void)\n"
+     "{\n"
+     "\tstruct uthread *ut;\n",
+     "bsd_init(void)\n"
+     "{\n"
+     "\tstruct uthread *ut;\n"
+     "#if CONFIG_MT6785\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_milestone(uint32_t);\n"
+     "\t\tmt6785_ramoops_milestone(2);\n"
+     "\t}\n"
+     "#endif\n"),
+    ("\tvm_init_before_launchd();\n",
+     "#if CONFIG_MT6785\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_milestone(uint32_t);\n"
+     "\t\tmt6785_ramoops_milestone(3);\n"
+     "\t}\n"
+     "#endif\n"
+     "\tvm_init_before_launchd();\n"),
+    ("\tload_init_program(p);\n",
+     "#if CONFIG_MT6785\n"
+     "\t{\n"
+     "\t\textern void mt6785_ramoops_milestone(uint32_t);\n"
+     "\t\tmt6785_ramoops_milestone(4);\n"
+     "\t}\n"
+     "#endif\n"
+     "\tload_init_program(p);\n"),
+])
+
 print("patch-kernel: MT6785 machine config")

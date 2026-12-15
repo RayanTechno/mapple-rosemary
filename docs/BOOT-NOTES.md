@@ -140,3 +140,23 @@ A-Z test before wiring the panic text.
   (`mtkloader.c`) and only falls back to `LK_FB_PITCH` (4352); 4352 was never measured.
   A self-test now draws a vertical line and a square with both 4352 and 4320 at panic
   time so a photo shows which one the display scans straight.
+
+## Console readable: the real pitch is OVL0's (2026-12-15, R19)
+
+- The panel's pitch is NOT the ADT's 4352. The loader now reads LK's OVL0 pitch
+  register, hands it to XNU as `fbpitch=`, and fbcon uses it: the console text is
+  readable (photo). The `LK_FB_PITCH` constants in mtkdbg.h were guesses.
+- The loader's own `fb ... pitch ...` line did not survive into the saved log (the
+  log is folded head/tail), so the exact number is proven only by the readable
+  screen; the register value is the loader's `fb_pitch`.
+- With the console readable, the boot showed: all 8 CPUs registered and started
+  (`CPU: 8/8 CPUs initialized, SGI1 verified`), the DRAM holes listed for the VM,
+  then I2C timeouts to address 0x34 interleaved with audio/PMIC lines. The last
+  screen ends in the audio amplifier/PMIC area; whether it is a hang or slow
+  probing is unknown.
+- `pmsg-ramoops-0` still holds the old 48-byte `CPU: CPU registration timeout`
+  record (no build marker): it is stale, from a much older boot - that panic is
+  not the current one.
+- Milestones M1-M4 (kernel_bootstrap, bsd_init, root mounted, before the init
+  exec) are now written to the pmsg zone so any boot, even a hang, says how far
+  it got.
