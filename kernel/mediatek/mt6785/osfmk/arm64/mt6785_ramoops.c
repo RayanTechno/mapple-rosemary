@@ -107,6 +107,10 @@ mt6785_ramoops_milestone(uint32_t n)
 	int len = 0;
 
 	extern int printf(const char *, ...);
+	{
+		extern void mapple_fbcon_clear(void);
+		mapple_fbcon_clear();
+	}
 	printf("\n################ M%u ################\n", n);
 	if (ramoops_map() == 0) {
 		ramoops_band(8 + n, 0x400u | n);

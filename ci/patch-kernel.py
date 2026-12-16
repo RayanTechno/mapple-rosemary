@@ -306,6 +306,32 @@ edit("iokit/Kernel/arm/MTKPwrap.cpp", [
      "\t}\n"),
 ])
 
+# Milestones wipe the console first: each photo then shows only the latest one.
+edit("pexpert/arm/pe_serial.c", [
+    ("/*\n"
+     " * The framebuffer console's buffer, for out-of-band diagnostics (the MT6785\n"
+     " * ramoops band readout in mt6785_ramoops.c). NULL until fbcon_probe has run.\n"
+     " */\n",
+     "/* Wipe the console: the milestones use it so the screen shows only the latest. */\n"
+     "void\n"
+     "mapple_fbcon_clear(void)\n"
+     "{\n"
+     "\tif (fbcon_base == NULL || fbcon_rows == 0) {\n"
+     "\t\treturn;\n"
+     "\t}\n"
+     "\tfor (uint32_t r = 0; r < fbcon_rows; r++) {\n"
+     "\t\tfbcon_clear_row(r);\n"
+     "\t}\n"
+     "\tfbcon_col = 0;\n"
+     "\tfbcon_row = 0;\n"
+     "}\n"
+     "\n"
+     "/*\n"
+     " * The framebuffer console's buffer, for out-of-band diagnostics (the MT6785\n"
+     " * ramoops band readout in mt6785_ramoops.c). NULL until fbcon_probe has run.\n"
+     " */\n"),
+])
+
 # Finer milestones through bsd_init (the boot stalled between M2 and M3): the
 # last one printed on the readable console names the stage that never finished.
 def _ms(n):
