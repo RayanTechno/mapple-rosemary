@@ -111,7 +111,20 @@ mt6785_ramoops_milestone(uint32_t n)
 		extern void mapple_fbcon_clear(void);
 		mapple_fbcon_clear();
 	}
-	printf("\n################ M%u ################\n", n);
+	{
+		/* Where does the time go? Raw ticks (13 MHz timebase): before the
+		 * clear, after it, and after the text. */
+		uint64_t t0, t1, t2;
+		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t0));
+		{
+			extern void mapple_fbcon_clear(void);
+			mapple_fbcon_clear();
+		}
+		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t1));
+		printf("\n################ M%u ################ t=%llu clear=%llu\n", n, t0, t1 - t0);
+		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t2));
+		printf("M%u: text=%llu\n", n, t2 - t1);
+	}
 	if (ramoops_map() == 0) {
 		ramoops_band(8 + n, 0x400u | n);
 		printf("M%u: not mapped yet (virtual_space_start=%lx)\n", n, virtual_space_start);
@@ -130,6 +143,12 @@ mt6785_ramoops_milestone(uint32_t n)
 	}
 	buf[len++] = (char)('0' + n % 10);
 	ramoops_write(RAMOOPS_PMSG_OFF, RAMOOPS_PMSG_SZ, buf, (size_t)len);
+	/* The mapping may be cached: clean the header and data lines to DRAM, or
+	 * a power cycle keeps only the old record. */
+	for (uintptr_t a = (ramoops_va + RAMOOPS_PMSG_OFF) & ~63UL;
+	    a < ramoops_va + RAMOOPS_PMSG_OFF + 64; a += 64) {
+		__asm__ volatile("dc civac, %0" : : "r"(a) : "memory");
+	}
 	__asm__ volatile("dsb sy" ::: "memory");
 	{
 		volatile uint32_t *pm = (volatile uint32_t *)(ramoops_va + RAMOOPS_PMSG_OFF);

@@ -319,7 +319,10 @@ edit("pexpert/arm/pe_serial.c", [
      "\tif (fbcon_base == NULL || fbcon_rows == 0) {\n"
      "\t\treturn;\n"
      "\t}\n"
-     "\tfor (uint32_t r = 0; r < fbcon_rows; r++) {\n"
+     "\t/* Only what a milestone needs: the whole screen is 75 rows of slow pixel\n"
+     "\t * writes, the first ten are enough for two lines. */\n"
+     "\tuint32_t rows = fbcon_rows < 10 ? fbcon_rows : 10;\n"
+     "\tfor (uint32_t r = 0; r < rows; r++) {\n"
      "\t\tfbcon_clear_row(r);\n"
      "\t}\n"
      "\tfbcon_col = 0;\n"
@@ -360,7 +363,10 @@ _append("\tIOSecureBSDRoot(rootdevice);\n", 9)
 # Dense milestones through early bsd_init: the highest M on screen is the stall.
 for _anchor, _n in [("\tthrottle_init();\n", 10), ("\tdev_kmem_init();\n", 11), ("\tkauth_init();\n", 12),
                     ("\tprocess_name(\"kernel_task\", kernproc);\n", 13), ("\tfdt_init(kernproc);\n", 14),
-                    ("\tbsd_bufferinit();\n", 15), ("\tvfsinit();\n", 16), ("\tamfi_stub_policy_register();\n", 17)]:
+                    ("\tbsd_bufferinit();\n", 15), ("\tvfsinit();\n", 16), ("\tamfi_stub_policy_register();\n", 17),
+                    ("\tset_bsdtask_info(kernel_task, (void *)kernproc);\n", 18),
+                    ("\tkauth_cred_set(&kernproc_ro_data.p_ucred, vfs_context0.vc_ucred);\n", 19),
+                    ("\tlck_spin_init(&kernproc->p_slock, &proc_slock_grp, &proc_lck_attr);\n", 20)]:
     _append(_anchor, _n)
 
 print("patch-kernel: MT6785 machine config")

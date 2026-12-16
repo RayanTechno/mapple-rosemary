@@ -152,6 +152,19 @@ NEW_CHOICE = OLD_CHOICE + """	{
 replace(DBG, OLD_ZONES, NEW_ZONES)
 replace(LOADER, OLD_CHOICE, NEW_CHOICE)
 
+# MARK_RUNNING before the shim jumps into XNU: after any reset (watchdog or the
+# power button) the next loader run rescues the XNU log and chains Android by
+# itself, instead of booting XNU again in a loop.
+OLD_SHIM_MARK = """\tout("\\nstarting the shim\\n");
+\tmarker_set(0);
+"""
+NEW_SHIM_MARK = """\tout("\\nstarting the shim\\n");
+\t/* NXRN: a reset while XNU runs makes the next loader run rescue the log and
+\t * chain Android (mtkloader_main), instead of booting XNU again. */
+\tmarker_set(MARK_RUNNING);
+"""
+replace(LOADER, OLD_SHIM_MARK, NEW_SHIM_MARK)
+
 # The display's real pitch is OVL0's, not a constant: print it to the pstore log
 # and hand it to XNU (fbpitch=) so fbcon stops guessing between 4320 and 4352.
 OLD_PITCH_ARGS = """static void safe_boot_args(char *cl, int marked)

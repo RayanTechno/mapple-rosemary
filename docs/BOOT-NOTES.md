@@ -193,3 +193,18 @@ A-Z test before wiring the panic text.
   one). The I2C timeouts to 0x34 are the MT6371 PMU/torch on i2c5 not answering.
 - mapple_audio_init() is now gated behind the boot arg mp_audio_init=1, and the
   milestone prints are loud marker lines, so the next boot shows how far it gets.
+
+## 2026-12-16, night: auto-return, and the creeping boot
+
+- The loader's auto-return design exists upstream: a run is marked NXRN in DRAM
+  (0x80000000), and the next loader run after a reset rescues XNU's log and chains
+  Android (mtkloader_main). run_shim was clearing the marker to 0 before jumping to
+  XNU, so every reset looped back into XNU. It now sets MARK_RUNNING, so a reset
+  (watchdog or the power button) should return to Android by itself.
+- The boot creeps: photos show M2 -> M18 -> M19 -> M13 -> M20 -> M14 with roughly
+  60 s of wall time per step, and the code order is M18, M19, M13, M20, M14. The M14
+  region ends with the WNC (WiFi) line. Whether the time goes into the framebuffer
+  writes of the milestone itself or into the kernel is being measured with CNTPCT
+  stamps around the clear and the text (the next build).
+- Android's pstore files are stale (the loader's first line, changed on purpose, never
+  appears in console-ramoops-0), so the screen stays the only channel.
