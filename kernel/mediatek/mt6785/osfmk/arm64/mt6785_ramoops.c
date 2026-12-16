@@ -107,10 +107,10 @@ mt6785_ramoops_milestone(uint32_t n)
 	int len = 0;
 
 	extern int printf(const char *, ...);
-	printf("MILESTONE %u: ", n);
+	printf("\n################ M%u ################\n", n);
 	if (ramoops_map() == 0) {
 		ramoops_band(8 + n, 0x400u | n);
-		printf("not mapped yet (virtual_space_start=%lx)\n", virtual_space_start);
+		printf("M%u: not mapped yet (virtual_space_start=%lx)\n", n, virtual_space_start);
 		return;
 	}
 	if (!header_seen) {
@@ -129,7 +129,7 @@ mt6785_ramoops_milestone(uint32_t n)
 	__asm__ volatile("dsb sy" ::: "memory");
 	{
 		volatile uint32_t *pm = (volatile uint32_t *)(ramoops_va + RAMOOPS_PMSG_OFF);
-		printf("pmsg now '%.*s' (header %08x %u %u)\n", len, buf, pm[0], pm[1], pm[2]);
+		printf("M%u: pmsg now '%.*s' (hdr %08x %u %u)\n", n, len, buf, pm[0], pm[1], pm[2]);
 	}
 }
 

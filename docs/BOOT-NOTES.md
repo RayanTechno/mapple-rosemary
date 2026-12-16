@@ -180,3 +180,16 @@ A-Z test before wiring the panic text.
   the pstore console cannot be used as-is.
 - The display fix and the fbcon boot-arg override are in ci/patch-kernel.py; the
   loader pitch print/fbpitch pass are in ci/patch-loader.py.
+
+## 2026-12-16: the pstore files are stale; the stall is in the audio bring-up
+
+- The loader's first log line was changed to carry the OVL0 pitch; after a boot,
+  Android's console-ramoops-0 still began with the OLD first line. The pstore files
+  Android exposes are therefore stale records from an old boot, not this boot's, and
+  cannot be used as a channel until that is understood.
+- M2-M9 milestones went into bsd_init. The highest one ever printed is M2, and the
+  screen ends in mapple_audio_init's PMIC/audio reads (the audio and torch probes are
+  started unconditionally from bsd_init, and the torch driver starts from the audio
+  one). The I2C timeouts to 0x34 are the MT6371 PMU/torch on i2c5 not answering.
+- mapple_audio_init() is now gated behind the boot arg mp_audio_init=1, and the
+  milestone prints are loud marker lines, so the next boot shows how far it gets.

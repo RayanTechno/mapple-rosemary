@@ -293,4 +293,48 @@ edit("bsd/kern/bsd_init.c", [
      "\tload_init_program(p);\n"),
 ])
 
+# The audio and torch bring-up is started from the PMIC wrapper, not from
+# bsd_init: gate it there too (mp_audio_init=1 runs it).
+edit("iokit/Kernel/arm/MTKPwrap.cpp", [
+    ("\tmtk_audio_start();\n",
+     "\t{ /* bring-up gate: the audio/torch probes run only with mp_audio_init=1 */\n"
+     "\t\textern int PE_parse_boot_argn(const char *, void *, int);\n"
+     "\t\tunsigned int on = 0;\n"
+     "\t\tif (PE_parse_boot_argn(\"mp_audio_init\", &on, sizeof(on)) && on) {\n"
+     "\t\t\tmtk_audio_start();\n"
+     "\t\t}\n"
+     "\t}\n"),
+])
+
+# Finer milestones through bsd_init (the boot stalled between M2 and M3): the
+# last one printed on the readable console names the stage that never finished.
+def _ms(n):
+    return ("#if CONFIG_MT6785\n"
+            "\t{ extern void mt6785_ramoops_milestone(uint32_t); mt6785_ramoops_milestone(%d); }\n"
+            "#endif\n" % n)
+
+def _append(anchor_old, n):
+    edit("bsd/kern/bsd_init.c", [(anchor_old, anchor_old + _ms(n))])
+
+edit("bsd/kern/bsd_init.c", [
+    ("\textern void mapple_audio_init(void);\n"
+     "\tmapple_audio_init();\n",
+     "\textern void mapple_audio_init(void);\n"
+     "\t{ /* bring-up gate: the audio/torch probes run only with mp_audio_init=1 */\n"
+     "\t\tunsigned int on = 0;\n"
+     "\t\tif (PE_parse_boot_argn(\"mp_audio_init\", &on, sizeof(on)) && on) {\n"
+     "\t\t\tmapple_audio_init();\n"
+     "\t\t}\n"
+     "\t}\n" + _ms(5)),
+])
+_append("\thfs_staged_register();\n", 6)
+_append("\tmbinit();\n", 7)
+_append("\t\tbsd_init_kprintf(\"vfs_mountroot\\n\");\n", 8)
+_append("\tIOSecureBSDRoot(rootdevice);\n", 9)
+# Dense milestones through early bsd_init: the highest M on screen is the stall.
+for _anchor, _n in [("\tthrottle_init();\n", 10), ("\tdev_kmem_init();\n", 11), ("\tkauth_init();\n", 12),
+                    ("\tprocess_name(\"kernel_task\", kernproc);\n", 13), ("\tfdt_init(kernproc);\n", 14),
+                    ("\tbsd_bufferinit();\n", 15), ("\tvfsinit();\n", 16), ("\tamfi_stub_policy_register();\n", 17)]:
+    _append(_anchor, _n)
+
 print("patch-kernel: MT6785 machine config")
