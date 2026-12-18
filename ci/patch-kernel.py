@@ -366,7 +366,10 @@ for _anchor, _n in [("\tthrottle_init();\n", 10), ("\tdev_kmem_init();\n", 11), 
                     ("\tbsd_bufferinit();\n", 15), ("\tvfsinit();\n", 16), ("\tamfi_stub_policy_register();\n", 17),
                     ("\tset_bsdtask_info(kernel_task, (void *)kernproc);\n", 18),
                     ("\tkauth_cred_set(&kernproc_ro_data.p_ucred, vfs_context0.vc_ucred);\n", 19),
-                    ("\tlck_spin_init(&kernproc->p_slock, &proc_slock_grp, &proc_lck_attr);\n", 20)]:
+                    ("\tlck_spin_init(&kernproc->p_slock, &proc_slock_grp, &proc_lck_attr);\n", 20),
+                    ("\tmac_policy_initbsd();\n", 21), ("\tcheck_policy_init(policy_check_flags);\n", 22),
+                    ("\tproc_set_task(kernproc, kernel_task);\n", 23), ("\tproc_update_creds_onproc(kernproc);\n", 24),
+                    ("\tIOKitInitializeTime();\n", 28)]:
     _append(_anchor, _n)
 
 print("patch-kernel: MT6785 machine config")

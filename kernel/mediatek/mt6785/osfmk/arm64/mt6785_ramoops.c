@@ -103,56 +103,56 @@ ramoops_map(void)
 void
 mt6785_ramoops_milestone(uint32_t n)
 {
-	char buf[12];
-	int len = 0;
+	uint32_t stride;
+	volatile uint32_t *fb = mapple_fbcon_buffer(&stride);
 
-	extern int printf(const char *, ...);
-	{
-		extern void mapple_fbcon_clear(void);
-		mapple_fbcon_clear();
+	/*
+	 * The screen shows n solid squares (count them): fills are sequential
+	 * writes and cheap, while glyph text is scattered and pathologically slow
+	 * on this panel's mapping. No text in the milestone at all.
+	 */
+	if (fb != NULL && stride != 0) {
+		volatile uint32_t *row;
+		for (uint32_t y = 0; y < 260; y++) {
+			row = fb + y * (stride / 4);
+			for (uint32_t x = 0; x < 1080; x++) {
+				row[x] = 0xff000000u;
+			}
+		}
+		/* Two rows: tens on top, units below (n = 24 -> 2 then 4 squares). */
+		for (uint32_t d = 0; d < 2; d++) {
+			uint32_t count = d == 0 ? (n / 10) % 10 : n % 10;
+			for (uint32_t i = 0; i < count; i++) {
+				for (uint32_t y = 0; y < 100; y++) {
+					row = fb + (d * 120 + y) * (stride / 4) + 20 + i * 100;
+					for (uint32_t x = 0; x < 80; x++) {
+						row[x] = 0xffffffffu;
+					}
+				}
+			}
+		}
 	}
 	{
-		/* Where does the time go? Raw ticks (13 MHz timebase): before the
-		 * clear, after it, and after the text. */
-		uint64_t t0, t1, t2;
-		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t0));
-		{
-			extern void mapple_fbcon_clear(void);
-			mapple_fbcon_clear();
-		}
-		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t1));
-		printf("\n################ M%u ################ t=%llu clear=%llu\n", n, t0, t1 - t0);
-		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(t2));
-		printf("M%u: text=%llu\n", n, t2 - t1);
+		extern int printf(const char *, ...);
+		printf("\n\n===== milestone M%u =====\n", n);
 	}
 	if (ramoops_map() == 0) {
-		ramoops_band(8 + n, 0x400u | n);
-		printf("M%u: not mapped yet (virtual_space_start=%lx)\n", n, virtual_space_start);
 		return;
 	}
-	if (!header_seen) {
-		volatile uint32_t *pm = (volatile uint32_t *)(ramoops_va + RAMOOPS_PMSG_OFF);
-		volatile uint32_t *co = (volatile uint32_t *)(ramoops_va + RAMOOPS_CONSOLE_OFF);
-		header_seen = 1;
-		printf("headers before: pmsg %08x %u %u, console %08x %u %u\n",
-		    pm[0], pm[1], pm[2], co[0], co[1], co[2]);
-	}
-	buf[len++] = 'M';
-	if (n >= 10) {
-		buf[len++] = (char)('0' + n / 10);
-	}
-	buf[len++] = (char)('0' + n % 10);
-	ramoops_write(RAMOOPS_PMSG_OFF, RAMOOPS_PMSG_SZ, buf, (size_t)len);
-	/* The mapping may be cached: clean the header and data lines to DRAM, or
-	 * a power cycle keeps only the old record. */
-	for (uintptr_t a = (ramoops_va + RAMOOPS_PMSG_OFF) & ~63UL;
-	    a < ramoops_va + RAMOOPS_PMSG_OFF + 64; a += 64) {
-		__asm__ volatile("dc civac, %0" : : "r"(a) : "memory");
-	}
-	__asm__ volatile("dsb sy" ::: "memory");
 	{
-		volatile uint32_t *pm = (volatile uint32_t *)(ramoops_va + RAMOOPS_PMSG_OFF);
-		printf("M%u: pmsg now '%.*s' (hdr %08x %u %u)\n", n, len, buf, pm[0], pm[1], pm[2]);
+		char buf[4];
+		int len = 0;
+		buf[len++] = 'M';
+		if (n >= 10) {
+			buf[len++] = (char)('0' + n / 10);
+		}
+		buf[len++] = (char)('0' + n % 10);
+		ramoops_write(RAMOOPS_PMSG_OFF, RAMOOPS_PMSG_SZ, buf, (size_t)len);
+		for (uintptr_t a = (ramoops_va + RAMOOPS_PMSG_OFF) & ~63UL;
+		    a < ramoops_va + RAMOOPS_PMSG_OFF + 64; a += 64) {
+			__asm__ volatile("dc civac, %0" : : "r"(a) : "memory");
+		}
+		__asm__ volatile("dsb sy" ::: "memory");
 	}
 }
 

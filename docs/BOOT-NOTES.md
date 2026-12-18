@@ -208,3 +208,16 @@ A-Z test before wiring the panic text.
   stamps around the clear and the text (the next build).
 - Android's pstore files are stale (the loader's first line, changed on purpose, never
   appears in console-ramoops-0), so the screen stays the only channel.
+
+## 2026-12-18, night: furthest boot yet, and where it stops
+
+- Booting with `cpus=1` sidesteps the secondary-CPU bring-up that hung
+  MappleCPU::startAll (a wait loop whose timeouts depend on the timer, which
+  fires very rarely - the loader's notes record a heartbeat of 3 beats in 840 s).
+  With one CPU the whole SMP block completes (`1/1 CPUs initialized, SGI1 verified`).
+- The milestone list on screen (readable text now, one line per milestone) shows
+  the boot walks M2 M10 M12 M18 M19 M13 M20 M14 M21 M23 M24 M25 and stops between
+  M25 (bsd_bufferinit) and M26 (vfsinit) - in IOKitInitializeTime() or vfsinit().
+  M28 was added right after IOKitInitializeTime to split those two.
+- Working channels: the console text is readable (the display pitch came from
+  OVL0), and the milestone list gives the progression in one photo.
